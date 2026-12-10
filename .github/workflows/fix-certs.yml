@@ -34,7 +34,7 @@ jobs:
           cp certificate.p7b decoded/assets/iap2-soft-auth/certificate.p7b
           cp identity.pk8 decoded/assets/iap2-soft-auth/identity.pk8
 
-      - name: Patch Smali (auto-provision & fix import path)
+      - name: Patch Smali (auto-provision, fix import path, and bypass PIN)
         run: |
           python3 - << 'EOF'
           from pathlib import Path
@@ -152,6 +152,29 @@ jobs:
               new_text, count = re.subn(pattern, replacement, yx1_text, count=1)
               assert count == 1, "Failed to hook Lyx1.<init>"
               yx1.write_text(new_text, encoding="utf-8")
+
+          # 4) Bypass PinGate.ask(Activity, Runnable) in classes5.dex
+          pin_gate = Path("decoded/smali_classes5/go/gufran/gps/PinGate.smali")
+          pg_text = pin_gate.read_text(encoding="utf-8")
+          new_ask = """.method public static ask(Landroid/app/Activity;Ljava/lang/Runnable;)V
+              .locals 0
+
+              if-eqz p0, :done
+              if-eqz p1, :done
+              invoke-virtual {p0, p1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
+
+              :done
+              return-void
+          .end method"""
+          pg_text, count = re.subn(
+              r"\.method public static ask\(Landroid/app/Activity;Ljava/lang/Runnable;\)V.*?\.end method",
+              new_ask,
+              pg_text,
+              count=1,
+              flags=re.DOTALL,
+          )
+          assert count == 1, "Failed to patch PinGate.ask"
+          pin_gate.write_text(pg_text, encoding="utf-8")
           EOF
 
       - name: Rebuild APK
