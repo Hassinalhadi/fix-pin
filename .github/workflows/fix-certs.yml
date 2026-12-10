@@ -1,4 +1,4 @@
-name: Fix Certificates in gps1-keygen-ready.apk
+name: Build Riyadh BT GPS (Certs, Branding, License & PIN Fix)
 
 on:
   workflow_dispatch:
@@ -16,10 +16,10 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Install apktool
+      - name: Install apktool and Pillow
         run: |
           sudo apt-get update
-          sudo apt-get install -y wget
+          sudo apt-get install -y wget python3-pil
           wget -q https://raw.githubusercontent.com/iBotPeaches/Apktool/master/scripts/linux/apktool -O apktool
           wget -q https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.9.3.jar -O apktool.jar
           chmod +x apktool
@@ -34,7 +34,193 @@ jobs:
           cp certificate.p7b decoded/assets/iap2-soft-auth/certificate.p7b
           cp identity.pk8 decoded/assets/iap2-soft-auth/identity.pk8
 
-      - name: Patch Smali (auto-provision, fix import path, and bypass PIN)
+      - name: Update App Icon from icon.jpg
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          from PIL import Image
+
+          icon_path = Path("icon.jpg")
+          assert icon_path.exists(), "icon.jpg not found in repository root"
+
+          img = Image.open(icon_path).convert("RGBA")
+          densities = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          for folder, size in densities.items():
+              out_dir = Path("decoded/res") / folder
+              out_dir.mkdir(parents=True, exist_ok=True)
+              resized = img.resize((size, size), Image.Resampling.LANCZOS)
+              resized.save(out_dir / "ic_launcher.png", format="PNG")
+              resized.save(out_dir / "ic_launcher_round.png", format="PNG")
+
+          # Remove adaptive icon XMLs if present so mipmap PNGs are always used
+          anydpi = Path("decoded/res/mipmap-anydpi-v26")
+          if anydpi.exists():
+              for f in anydpi.glob("ic_launcher*.xml"):
+                  f.unlink()
+          EOF
+
+      - name: Update App Name, UI Branding, and License Page
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import re
+
+          # 1) App name in AndroidManifest.xml and strings.xml
+          manifest = Path("decoded/AndroidManifest.xml")
+          m_text = manifest.read_text(encoding="utf-8")
+          m_text = re.sub(r'android:label="[^"]*"', 'android:label="Riyadh BT GPS"', m_text)
+          manifest.write_text(m_text, encoding="utf-8")
+
+          strings_xml = Path("decoded/res/values/strings.xml")
+          if strings_xml.exists():
+              s_text = strings_xml.read_text(encoding="utf-8")
+              s_text = re.sub(
+                  r'<string name="app_name">[^<]*</string>',
+                  '<string name="app_name">Riyadh BT GPS</string>',
+                  s_text,
+              )
+              strings_xml.write_text(s_text, encoding="utf-8")
+
+          # 2) Update map.html title, header colors, and brand text
+          map_html = Path("decoded/assets/map.html")
+          mh_text = map_html.read_text(encoding="utf-8")
+          mh_text = mh_text.replace("<title>Afzal GPS</title>", "<title>Riyadh BT GPS</title>")
+          mh_text = mh_text.replace("Afzal GPS", "Riyadh BT GPS")
+          mh_text = mh_text.replace(
+              '<h1>AFZAL <span class="g">GPS</span></h1>',
+              '<h1><span style="background:linear-gradient(90deg,#f8fafc,#cbd5e1);-webkit-background-clip:text;-webkit-text-fill-color:transparent">Riyadh</span> <span style="background:linear-gradient(90deg,#22c55e,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent">BT GPS</span></h1>',
+          )
+          # Ensure light-mode readability for the Riyadh text
+          mh_text = mh_text.replace(
+              "body.light #expTag{color:#000}",
+              "body.light #expTag{color:#0f172a}body.light header h1 span:first-child{background:linear-gradient(90deg,#0f172a,#334155)!important;-webkit-background-clip:text!important;-webkit-text-fill-color:transparent!important}",
+          )
+          map_html.write_text(mh_text, encoding="utf-8")
+
+          # 3) Update license.html with Riyadh BT GPS branding + WhatsApp & Telegram buttons
+          license_html = Path("decoded/assets/license.html")
+          new_license = """<!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Riyadh BT GPS — Activation</title>
+          <style>
+          *{box-sizing:border-box;margin:0;padding:0}
+          body{background:radial-gradient(circle at top,#111827,#0b0f17 70%);color:#e6ebf2;font:16px system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+          .card{background:#161b26;border:1px solid #2b3547;border-radius:20px;padding:28px 22px;width:100%;max-width:420px;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.55)}
+          .logo{width:56px;height:56px;margin-bottom:10px}
+          h1{font-size:24px;letter-spacing:.5px;font-weight:800}
+          .brand-main{color:#f8fafc}
+          .brand-accent{background:linear-gradient(90deg,#22c55e,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+          .sub{color:#9aa4b2;font-size:14px;margin:8px 0 18px}
+          .devbox{background:#0d1117;border:1px solid #2c3442;border-radius:12px;padding:10px 12px;margin-bottom:14px;display:flex;align-items:center;gap:8px;justify-content:space-between}
+          .devid{font:600 12px ui-monospace,monospace;color:#38bdf8;word-break:break-all;text-align:left;flex:1}
+          .copybtn{width:auto;margin:0;padding:8px 12px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:8px;font:700 12px system-ui;cursor:pointer;white-space:nowrap}
+          input{width:100%;background:#0d1117;border:1px solid #2c3442;border-radius:12px;color:#8ce5be;font:600 14px ui-monospace,monospace;text-align:center;padding:14px;outline:none}
+          input:focus{border-color:#22c55e}
+          button.main{width:100%;margin-top:14px;background:linear-gradient(90deg,#22c55e,#10b981);color:#06120c;border:none;border-radius:12px;font:800 17px system-ui;padding:14px;cursor:pointer}
+          button.main:disabled{opacity:.5}
+          .msg{margin-top:14px;font-size:14px;min-height:20px;color:#f4b400}
+          .msg.ok{color:#22c55e}
+          .msg.err{color:#ff8a80}
+          .contact-title{margin-top:18px;margin-bottom:10px;font-size:13px;color:#9aa4b2;font-weight:600}
+          .contacts{display:flex;flex-direction:column;gap:10px}
+          .cbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:12px 14px;border-radius:12px;font:700 14px system-ui;text-decoration:none;cursor:pointer;border:1px solid transparent}
+          .cbtn svg{width:20px;height:20px;flex-shrink:0}
+          .cbtn.wa{background:rgba(37,211,102,.14);border-color:rgba(37,211,102,.45);color:#4ade80}
+          .cbtn.tg{background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.45);color:#38bdf8}
+          .lang{position:absolute;top:14px;right:16px;background:transparent;border:1px solid #2c3442;border-radius:8px;color:#9aa4b2;padding:6px 10px;font-size:13px;width:auto;margin:0}
+          .foot{color:#64748b;font-size:12px;margin-top:16px}
+          </style>
+          </head>
+          <body>
+          <button class="lang" id="langBtn">عربي</button>
+          <div class="card">
+          <svg class="logo" viewBox="0 0 24 24"><path fill="#22c55e" d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7z"/><circle cx="12" cy="9" r="2.6" fill="#0d1117"/></svg>
+          <h1><span class="brand-main">Riyadh</span> <span class="brand-accent">BT GPS</span></h1>
+          <div class="sub" id="sub">Enter your license token to activate</div>
+          <div class="devbox">
+            <div class="devid" id="devIdText">Loading...</div>
+            <button type="button" class="copybtn" id="copyIdBtn">COPY ID</button>
+          </div>
+          <input id="key" placeholder="YYYYMMDD-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <button class="main" id="go">Activate</button>
+          <div class="msg" id="msg"></div>
+          <div class="contact-title" id="contactTitle">Need a license key? Contact us:</div>
+          <div class="contacts">
+            <a class="cbtn wa" id="waBtn" href="#">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.82 14.01c-.25.7-1.44 1.34-1.99 1.41-.5.07-1.14.1-1.84-.12-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.76-2.18 1.03-2.48.27-.3.6-.37.8-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.25.6.85 2.07.92 2.22.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.32.39-.45.52-.15.15-.3.31-.13.61.17.3.77 1.27 1.65 2.06 1.14 1.01 2.1 1.33 2.4 1.48.3.15.48.12.66-.07.18-.2.75-.87.95-1.17.2-.3.4-.25.67-.15.27.1 1.74.82 2.04.97.3.15.5.22.57.35.07.12.07.72-.18 1.42z"/></svg>
+              <span>WhatsApp: +966505812141</span>
+            </a>
+            <a class="cbtn tg" id="tgBtn" href="#">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 0 0-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+              <span>Telegram: @slayer23051</span>
+            </a>
+          </div>
+          <div class="foot" id="foot">Offline activation — works without internet.</div>
+          </div>
+          <script>
+          const el=id=>document.getElementById(id);
+          let lang=localStorage.getItem('afzal_lang')||'en';
+          const STR={
+           en:{sub:'Enter your license token to activate',go:'Activate',contactTitle:'Need a license key? Contact us:',foot:'Offline activation — works without internet.',checking:'Verifying token…',bad:'Invalid token for this device.',expired:'This token has expired.',ok:'Activated! Opening app…',empty:'Please enter the token.',copy:'COPY ID',copied:'COPIED!'},
+           ar:{sub:'أدخل رمز التفعيل لتنشيط التطبيق',go:'تفعيل',contactTitle:'للحصول على مفتاح التفعيل تواصل معنا:',foot:'تفعيل مباشر بدون إنترنت.',checking:'جارٍ التحقق من الرمز…',bad:'الرمز غير صالح لهذا الجهاز.',expired:'انتهت صلاحية هذا الرمز.',ok:'تم التفعيل! جارٍ فتح التطبيق…',empty:'أدخل الرمز من فضلك.',copy:'نسخ المعرّف',copied:'تم النسخ!'}
+          };
+          function t(k){return STR[lang][k];}
+          function applyLang(){
+           document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';
+           el('sub').textContent=t('sub');el('go').textContent=t('go');el('contactTitle').textContent=t('contactTitle');
+           el('foot').textContent=t('foot');el('copyIdBtn').textContent=t('copy');el('langBtn').textContent=lang==='en'?'عربي':'EN';
+          }
+          el('langBtn').onclick=()=>{lang=lang==='en'?'ar':'en';localStorage.setItem('afzal_lang',lang);applyLang();};
+          let devId='';
+          try{devId=Device.getDeviceId()||'';}catch(e){}
+          el('devIdText').textContent=devId||'Unavailable';
+          const buyMsg=encodeURIComponent('hi i need buy key\nDevice ID: '+(devId||'Unavailable'));
+          el('waBtn').href='https://wa.me/966505812141?text='+buyMsg;
+          el('tgBtn').href='https://t.me/slayer23051?text='+buyMsg;
+          el('copyIdBtn').onclick=()=>{
+           if(!devId)return;
+           if(navigator.clipboard&&navigator.clipboard.writeText){
+            navigator.clipboard.writeText(devId).catch(()=>{});
+           }else{
+            const ta=document.createElement('textarea');ta.value=devId;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);
+           }
+           el('copyIdBtn').textContent=t('copied');
+           setTimeout(()=>{el('copyIdBtn').textContent=t('copy');},1500);
+          };
+          function show(txt,cls){const m=el('msg');m.textContent=txt;m.className='msg '+(cls||'');}
+          function activate(){
+           const k=el('key').value.trim();
+           if(!k){show(t('empty'),'err');return;}
+           el('go').disabled=true;show(t('checking'));
+           setTimeout(()=>{
+            let r='';
+            try{r=Device.licenseActivate(k);}catch(e){r='bad';}
+            el('go').disabled=false;
+            if(r==='ok'){show(t('ok'),'ok');setTimeout(()=>Device.openMap(),400);return;}
+            show(r==='expired'?t('expired'):t('bad'),'err');
+           },60);
+          }
+          el('go').onclick=activate;
+          el('key').addEventListener('keydown',e=>{if(e.key==='Enter')activate();});
+          applyLang();
+          </script>
+          </body>
+          </html>
+          """
+          license_html.write_text("\n".join(line[10:] if line.startswith("          ") else line for line in new_license.splitlines()) + "\n", encoding="utf-8")
+          EOF
+
+      - name: Patch Smali (certs, bypass PIN, and allow WhatsApp/Telegram links)
         run: |
           python3 - << 'EOF'
           from pathlib import Path
@@ -175,6 +361,106 @@ jobs:
           )
           assert count == 1, "Failed to patch PinGate.ask"
           pin_gate.write_text(pg_text, encoding="utf-8")
+
+          # 5) Allow WhatsApp / Telegram external links in WebGuard
+          web_guard = Path("decoded/smali_classes5/go/gufran/gps/WebGuard.smali")
+          wg_text = web_guard.read_text(encoding="utf-8")
+          if "openExternal(Landroid/webkit/WebView;Ljava/lang/String;)Z" not in wg_text:
+              ext_method = """
+          .method public static openExternal(Landroid/webkit/WebView;Ljava/lang/String;)Z
+              .locals 4
+
+              const/4 v0, 0x0
+              if-eqz p0, :ret_false
+              if-eqz p1, :ret_false
+
+              const-string v1, "https://wa.me/"
+              invoke-virtual {p1, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+              move-result v1
+              if-nez v1, :launch
+
+              const-string v1, "https://t.me/"
+              invoke-virtual {p1, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+              move-result v1
+              if-nez v1, :launch
+
+              const-string v1, "whatsapp://"
+              invoke-virtual {p1, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+              move-result v1
+              if-nez v1, :launch
+
+              const-string v1, "tg://"
+              invoke-virtual {p1, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+              move-result v1
+              if-eqz v1, :ret_false
+
+              :launch
+              :try_start_ext
+              new-instance v1, Landroid/content/Intent;
+              const-string v2, "android.intent.action.VIEW"
+              invoke-static {p1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;
+              move-result-object v3
+              invoke-direct {v1, v2, v3}, Landroid/content/Intent;-><init>(Ljava/lang/String;Landroid/net/Uri;)V
+
+              const/high16 v2, 0x10000000
+              invoke-virtual {v1, v2}, Landroid/content/Intent;->addFlags(I)Landroid/content/Intent;
+
+              invoke-virtual {p0}, Landroid/webkit/WebView;->getContext()Landroid/content/Context;
+              move-result-object v2
+              invoke-virtual {v2, v1}, Landroid/content/Context;->startActivity(Landroid/content/Intent;)V
+              const/4 v0, 0x1
+              return v0
+              :try_end_ext
+              .catch Ljava/lang/Throwable; {:try_start_ext .. :try_end_ext} :catch_ext
+
+              :catch_ext
+              move-exception v1
+              const/4 v0, 0x1
+              return v0
+
+              :ret_false
+              return v0
+          .end method
+          """
+              web_guard.write_text(wg_text + "\n" + ext_method, encoding="utf-8")
+
+          wg1 = Path("decoded/smali_classes5/go/gufran/gps/WebGuard$1.smali")
+          wg1_text = wg1.read_text(encoding="utf-8")
+          if "WebGuard;->openExternal" not in wg1_text:
+              wg1_text, c1 = re.subn(
+                  r"(\.method public shouldOverrideUrlLoading\(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;\)Z\s*\.locals \d+)",
+                  r"""\1
+
+              invoke-interface {p2}, Landroid/webkit/WebResourceRequest;->getUrl()Landroid/net/Uri;
+              move-result-object v0
+              invoke-virtual {v0}, Landroid/net/Uri;->toString()Ljava/lang/String;
+              move-result-object v0
+              invoke-static {p1, v0}, Lgo/gufran/gps/WebGuard;->openExternal(Landroid/webkit/WebView;Ljava/lang/String;)Z
+              move-result v0
+              if-eqz v0, :cond_ext_req
+              const/4 v0, 0x1
+              return v0
+              :cond_ext_req""",
+                  wg1_text,
+                  count=1,
+              )
+              assert c1 == 1, "Failed to patch WebGuard$1.shouldOverrideUrlLoading(WebResourceRequest)"
+
+              wg1_text, c2 = re.subn(
+                  r"(\.method public shouldOverrideUrlLoading\(Landroid/webkit/WebView;Ljava/lang/String;\)Z\s*\.locals \d+)",
+                  r"""\1
+
+              invoke-static {p1, p2}, Lgo/gufran/gps/WebGuard;->openExternal(Landroid/webkit/WebView;Ljava/lang/String;)Z
+              move-result v0
+              if-eqz v0, :cond_ext_str
+              const/4 v0, 0x1
+              return v0
+              :cond_ext_str""",
+                  wg1_text,
+                  count=1,
+              )
+              assert c2 == 1, "Failed to patch WebGuard$1.shouldOverrideUrlLoading(String)"
+              wg1.write_text(wg1_text, encoding="utf-8")
           EOF
 
       - name: Rebuild APK
@@ -183,12 +469,12 @@ jobs:
       - name: Zipalign and Sign APK
         run: |
           BUILD_TOOLS=$(ls -d /usr/local/lib/android/sdk/build-tools/* | sort -V | tail -n 1)
-          "$BUILD_TOOLS/zipalign" -p -f 4 gps1-unaligned.apk gps1-keygen-fixed.apk
+          "$BUILD_TOOLS/zipalign" -p -f 4 gps1-unaligned.apk Riyadh-BT-GPS.apk
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          "$BUILD_TOOLS/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android gps1-keygen-fixed.apk
+          "$BUILD_TOOLS/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android Riyadh-BT-GPS.apk
 
       - name: Upload patched APK
         uses: actions/upload-artifact@v4
         with:
-          name: gps1-keygen-fixed
-          path: gps1-keygen-fixed.apk
+          name: Riyadh-BT-GPS
+          path: Riyadh-BT-GPS.apk
