@@ -297,11 +297,11 @@ jobs:
           )
           assert c_gate == 1, "Failed to patch ImportGuard.gate"
 
-          # Verify selected file is named sweet.zip (case-insensitive)
+          # Verify selected file is named sweet.zip (Lp9.r uses if-eqz: 0=ALLOW, 1=BLOCK)
           new_verify = """.method public static verifyApk(Landroid/content/Context;Landroid/net/Uri;)Z
               .locals 8
 
-              const/4 v0, 0x0
+              const/4 v0, 0x1
               if-eqz p0, :ret_false
               if-eqz p1, :ret_false
 
@@ -369,6 +369,7 @@ jobs:
               const-string v2, "sweet.zip"
               invoke-virtual {v1, v2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
               move-result v0
+              xor-int/lit8 v0, v0, 0x1
 
               :ret_false
               return v0
