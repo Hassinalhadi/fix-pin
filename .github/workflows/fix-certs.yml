@@ -271,17 +271,10 @@ jobs:
           assert c_pin == 1, "Failed to update PinGate.ENC for PIN 273109"
           pin_gate.write_text(pg_text, encoding="utf-8")
 
-          # Fix PinGate$2 dialog title and numeric password keyboard (setInputType 0x12 instead of 0x0)
+          # Update PinGate$2 dialog title (inputType is already 0x12 numeric password)
           pin_gate2 = Path("decoded/smali_classes5/go/gufran/gps/PinGate$2.smali")
           pg2_text = pin_gate2.read_text(encoding="utf-8")
           pg2_text = pg2_text.replace('"Enter 4-Digit PIN"', '"Enter PIN"')
-          pg2_text, c_kb = re.subn(
-              r"const/4 (v\d+), 0x0(\s+invoke-virtual \{[^}]+\}, Landroid/widget/EditText;->setInputType\(I\)V)",
-              r"const/16 \1, 0x12\2",
-              pg2_text,
-              count=1,
-          )
-          assert c_kb == 1, "Failed to fix PinGate$2 keyboard inputType"
           pin_gate2.write_text(pg2_text, encoding="utf-8")
 
           # 3) Update ImportGuard.smali: require sweet.zip only, no duplicate PIN on import button
