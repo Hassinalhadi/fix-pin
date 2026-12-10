@@ -1,4 +1,4 @@
-name: Build Riyadh BT GPS Keygen APK
+name: Build Riyadh BT GPS License Manager APK
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Generate Keygen Android Project
+      - name: Generate Android License Manager Project
         run: |
           mkdir -p keygen/src/com/riyadhbtgps/keygen keygen/res/values keygen/build/gen keygen/build/obj keygen/build/res
 
@@ -24,8 +24,8 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"
               package="com.riyadhbtgps.keygen"
-              android:versionCode="1"
-              android:versionName="1.0">
+              android:versionCode="2"
+              android:versionName="2.0">
               <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
               <application
                   android:label="Riyadh BT Keygen"
@@ -46,9 +46,13 @@ jobs:
           package com.riyadhbtgps.keygen;
 
           import android.app.Activity;
+          import android.app.AlertDialog;
+          import android.app.DatePickerDialog;
           import android.content.ClipData;
           import android.content.ClipboardManager;
           import android.content.Context;
+          import android.content.DialogInterface;
+          import android.content.SharedPreferences;
           import android.graphics.Color;
           import android.graphics.Typeface;
           import android.graphics.drawable.GradientDrawable;
@@ -57,15 +61,20 @@ jobs:
           import android.view.Gravity;
           import android.view.View;
           import android.widget.Button;
+          import android.widget.DatePicker;
           import android.widget.EditText;
           import android.widget.LinearLayout;
           import android.widget.ScrollView;
           import android.widget.TextView;
           import android.widget.Toast;
 
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
           import java.nio.charset.StandardCharsets;
           import java.text.SimpleDateFormat;
           import java.util.Calendar;
+          import java.util.Date;
           import java.util.Locale;
           import java.util.TimeZone;
 
@@ -73,10 +82,15 @@ jobs:
           import javax.crypto.spec.SecretKeySpec;
 
           public class MainActivity extends Activity {
-              private static final String SECRET = "kabir_on_fire*";
+              private static final String SIGNING_KEY = "kabir_on_fire*";
+              private static final String PREFS_NAME = "riyadh_bt_keygen_history";
+              private static final String KEY_HISTORY = "history_json";
+
               private EditText deviceIdInput;
+              private EditText noteInput;
               private EditText expiryInput;
               private TextView outputKey;
+              private LinearLayout historyContainer;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -87,41 +101,71 @@ jobs:
 
                   LinearLayout root = new LinearLayout(this);
                   root.setOrientation(LinearLayout.VERTICAL);
-                  int pad = dp(24);
-                  root.setPadding(pad, dp(48), pad, pad);
+                  int pad = dp(20);
+                  root.setPadding(pad, dp(40), pad, dp(32));
                   scroll.addView(root);
 
                   TextView title = new TextView(this);
                   title.setText("Riyadh BT GPS Keygen");
                   title.setTextColor(Color.parseColor("#22C55E"));
-                  title.setTextSize(24);
+                  title.setTextSize(23);
                   title.setTypeface(Typeface.DEFAULT_BOLD);
                   title.setGravity(Gravity.CENTER);
                   root.addView(title);
 
                   TextView sub = new TextView(this);
-                  sub.setText("Offline License Key Generator");
+                  sub.setText("License Generator & History");
                   sub.setTextColor(Color.parseColor("#94A3B8"));
-                  sub.setTextSize(14);
+                  sub.setTextSize(13);
                   sub.setGravity(Gravity.CENTER);
-                  sub.setPadding(0, dp(4), 0, dp(24));
+                  sub.setPadding(0, dp(4), 0, dp(20));
                   root.addView(sub);
 
-                  root.addView(makeLabel("Device ID"));
-                  deviceIdInput = makeInput("Paste Device ID (e.g. A1B2C3D4E5F60718)");
+                  root.addView(makeLabel("Device ID (or full label like MODEL - ID)"));
+                  deviceIdInput = makeInput("Paste Device ID or message");
                   root.addView(deviceIdInput);
 
+                  root.addView(makeLabel("User Note (optional)"));
+                  noteInput = makeInput("Customer name or phone");
+                  root.addView(noteInput);
+
                   root.addView(makeLabel("Expiry Date (YYYYMMDD)"));
+                  LinearLayout expiryRow = new LinearLayout(this);
+                  expiryRow.setOrientation(LinearLayout.HORIZONTAL);
                   expiryInput = makeInput("YYYYMMDD");
                   expiryInput.setInputType(InputType.TYPE_CLASS_NUMBER);
-                  expiryInput.setText(addDaysYmd(365));
-                  root.addView(expiryInput);
+                  expiryInput.setText(addDaysYmd(30));
+                  LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                  expLp.setMargins(0, 0, dp(8), 0);
+                  expiryInput.setLayoutParams(expLp);
+                  expiryRow.addView(expiryInput);
+
+                  Button calBtn = new Button(this);
+                  calBtn.setText("Calendar");
+                  calBtn.setTextColor(Color.parseColor("#E2E8F0"));
+                  calBtn.setTextSize(13);
+                  calBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  GradientDrawable calBg = new GradientDrawable();
+                  calBg.setColor(Color.parseColor("#1E293B"));
+                  calBg.setCornerRadius(dp(12));
+                  calBg.setStroke(dp(1), Color.parseColor("#334155"));
+                  calBtn.setBackground(calBg);
+                  calBtn.setPadding(dp(14), 0, dp(14), 0);
+                  calBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          openDatePicker();
+                      }
+                  });
+                  expiryRow.addView(calBtn);
+                  root.addView(expiryRow);
 
                   LinearLayout presets = new LinearLayout(this);
                   presets.setOrientation(LinearLayout.HORIZONTAL);
-                  presets.setPadding(0, dp(10), 0, dp(16));
-                  presets.addView(makePresetBtn("30 Days", 30));
-                  presets.addView(makePresetBtn("90 Days", 90));
+                  presets.setPadding(0, dp(10), 0, dp(14));
+                  presets.addView(makePresetBtn("30d", 30));
+                  presets.addView(makePresetBtn("60d", 60));
+                  presets.addView(makePresetBtn("90d", 90));
                   presets.addView(makePresetBtn("1 Year", 365));
                   root.addView(presets);
 
@@ -137,10 +181,10 @@ jobs:
                   outputKey = new TextView(this);
                   outputKey.setText("Generated key will appear here");
                   outputKey.setTextColor(Color.parseColor("#38BDF8"));
-                  outputKey.setTextSize(14);
+                  outputKey.setTextSize(13);
                   outputKey.setTypeface(Typeface.MONOSPACE);
                   outputKey.setGravity(Gravity.CENTER);
-                  outputKey.setPadding(dp(14), dp(18), dp(14), dp(18));
+                  outputKey.setPadding(dp(12), dp(16), dp(12), dp(16));
                   GradientDrawable outBg = new GradientDrawable();
                   outBg.setColor(Color.parseColor("#161B26"));
                   outBg.setCornerRadius(dp(12));
@@ -148,7 +192,7 @@ jobs:
                   outputKey.setBackground(outBg);
                   LinearLayout.LayoutParams outLp = new LinearLayout.LayoutParams(
                           LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                  outLp.setMargins(0, dp(18), 0, dp(12));
+                  outLp.setMargins(0, dp(14), 0, dp(10));
                   outputKey.setLayoutParams(outLp);
                   root.addView(outputKey);
 
@@ -161,22 +205,80 @@ jobs:
                               Toast.makeText(MainActivity.this, "Generate a key first", Toast.LENGTH_SHORT).show();
                               return;
                           }
-                          ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                          if (cm != null) {
-                              cm.setPrimaryClip(ClipData.newPlainText("License Key", k));
-                              Toast.makeText(MainActivity.this, "Key copied!", Toast.LENGTH_SHORT).show();
-                          }
+                          copyToClipboard(k);
                       }
                   });
                   root.addView(copyBtn);
 
+                  TextView histHeader = new TextView(this);
+                  histHeader.setText("Key History");
+                  histHeader.setTextColor(Color.parseColor("#F8FAFC"));
+                  histHeader.setTextSize(16);
+                  histHeader.setTypeface(Typeface.DEFAULT_BOLD);
+                  histHeader.setPadding(0, dp(24), 0, dp(10));
+                  root.addView(histHeader);
+
+                  historyContainer = new LinearLayout(this);
+                  historyContainer.setOrientation(LinearLayout.VERTICAL);
+                  root.addView(historyContainer);
+
                   setContentView(scroll);
+                  renderHistory();
+              }
+
+              private void openDatePicker() {
+                  Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+                  String cur = expiryInput.getText().toString().trim();
+                  if (cur.matches("\\d{8}")) {
+                      try {
+                          int y = Integer.parseInt(cur.substring(0, 4));
+                          int m = Integer.parseInt(cur.substring(4, 6)) - 1;
+                          int d = Integer.parseInt(cur.substring(6, 8));
+                          cal.set(y, m, d);
+                      } catch (Exception ignored) {
+                      }
+                  }
+                  DatePickerDialog dlg = new DatePickerDialog(
+                          this,
+                          new DatePickerDialog.OnDateSetListener() {
+                              @Override
+                              public void onDateSet(DatePicker view, int year, int month, int dayOfMonth) {
+                                  String formatted = String.format(Locale.US, "%04d%02d%02d", year, month + 1, dayOfMonth);
+                                  expiryInput.setText(formatted);
+                              }
+                          },
+                          cal.get(Calendar.YEAR),
+                          cal.get(Calendar.MONTH),
+                          cal.get(Calendar.DAY_OF_MONTH)
+                  );
+                  dlg.show();
+              }
+
+              private String extractRawDeviceId(String input) {
+                  if (input == null) return "";
+                  String s = input.trim();
+                  int idx = s.lastIndexOf('-');
+                  if (idx >= 0 && idx < s.length() - 1) {
+                      s = s.substring(idx + 1).trim();
+                  }
+                  int colon = s.lastIndexOf(':');
+                  if (colon >= 0 && colon < s.length() - 1) {
+                      s = s.substring(colon + 1).trim();
+                  }
+                  String[] parts = s.split("\\s+");
+                  if (parts.length > 0) {
+                      s = parts[parts.length - 1].trim();
+                  }
+                  return s.toUpperCase(Locale.US);
               }
 
               private void generateKey() {
-                  String dev = deviceIdInput.getText().toString().trim().toUpperCase(Locale.US);
+                  String rawInput = deviceIdInput.getText().toString().trim();
+                  String devId = extractRawDeviceId(rawInput);
                   String ymd = expiryInput.getText().toString().trim();
-                  if (dev.isEmpty()) {
+                  String note = noteInput.getText().toString().trim();
+
+                  if (devId.isEmpty()) {
                       Toast.makeText(this, "Enter Device ID", Toast.LENGTH_SHORT).show();
                       return;
                   }
@@ -185,17 +287,195 @@ jobs:
                       return;
                   }
                   try {
-                      String payload = dev + "|" + ymd;
+                      String payload = devId + "|" + ymd;
                       Mac mac = Mac.getInstance("HmacSHA256");
-                      mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                      mac.init(new SecretKeySpec(SIGNING_KEY.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
                       byte[] digest = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
                       StringBuilder hex = new StringBuilder(32);
                       for (int i = 0; i < 16; i++) {
                           hex.append(String.format(Locale.US, "%02x", digest[i] & 0xFF));
                       }
-                      outputKey.setText(ymd + "-" + hex.toString());
+                      String fullKey = ymd + "-" + hex.toString();
+                      outputKey.setText(fullKey);
+                      saveToHistory(rawInput, devId, note, ymd, fullKey);
+                      renderHistory();
                   } catch (Exception e) {
                       Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                  }
+              }
+
+              private JSONArray loadHistory() {
+                  SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                  String raw = sp.getString(KEY_HISTORY, "[]");
+                  try {
+                      return new JSONArray(raw);
+                  } catch (Exception e) {
+                      return new JSONArray();
+                  }
+              }
+
+              private void persistHistory(JSONArray arr) {
+                  SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+                  sp.edit().putString(KEY_HISTORY, arr.toString()).apply();
+              }
+
+              private void saveToHistory(String label, String devId, String note, String ymd, String key) {
+                  try {
+                      JSONArray oldArr = loadHistory();
+                      JSONArray newArr = new JSONArray();
+                      JSONObject item = new JSONObject();
+                      item.put("label", label);
+                      item.put("devId", devId);
+                      item.put("note", note);
+                      item.put("expiry", ymd);
+                      item.put("key", key);
+                      item.put("created", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date()));
+                      newArr.put(item);
+                      for (int i = 0; i < oldArr.length(); i++) {
+                          newArr.put(oldArr.getJSONObject(i));
+                      }
+                      persistHistory(newArr);
+                  } catch (Exception ignored) {
+                  }
+              }
+
+              private void deleteHistoryItem(final int index) {
+                  new AlertDialog.Builder(this)
+                          .setTitle("Delete License Record")
+                          .setMessage("Remove this license record from history?")
+                          .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                              @Override
+                              public void onClick(DialogInterface dialog, int which) {
+                                  try {
+                                      JSONArray oldArr = loadHistory();
+                                      JSONArray newArr = new JSONArray();
+                                      for (int i = 0; i < oldArr.length(); i++) {
+                                          if (i != index) {
+                                              newArr.put(oldArr.getJSONObject(i));
+                                          }
+                                      }
+                                      persistHistory(newArr);
+                                      renderHistory();
+                                      Toast.makeText(MainActivity.this, "Record deleted", Toast.LENGTH_SHORT).show();
+                                  } catch (Exception ignored) {
+                                  }
+                              }
+                          })
+                          .setNegativeButton("Cancel", null)
+                          .show();
+              }
+
+              private void renderHistory() {
+                  historyContainer.removeAllViews();
+                  JSONArray arr = loadHistory();
+                  if (arr.length() == 0) {
+                      TextView empty = new TextView(this);
+                      empty.setText("No keys generated yet.");
+                      empty.setTextColor(Color.parseColor("#64748B"));
+                      empty.setTextSize(13);
+                      historyContainer.addView(empty);
+                      return;
+                  }
+                  for (int i = 0; i < arr.length(); i++) {
+                      final int idx = i;
+                      try {
+                          JSONObject obj = arr.getJSONObject(i);
+                          String label = obj.optString("label", "");
+                          String devId = obj.optString("devId", "");
+                          String note = obj.optString("note", "");
+                          String expiry = obj.optString("expiry", "");
+                          final String key = obj.optString("key", "");
+                          String created = obj.optString("created", "");
+
+                          LinearLayout card = new LinearLayout(this);
+                          card.setOrientation(LinearLayout.VERTICAL);
+                          card.setPadding(dp(12), dp(12), dp(12), dp(12));
+                          GradientDrawable bg = new GradientDrawable();
+                          bg.setColor(Color.parseColor("#161B26"));
+                          bg.setCornerRadius(dp(12));
+                          bg.setStroke(dp(1), Color.parseColor("#2B3547"));
+                          card.setBackground(bg);
+                          LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                                  LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                          cardLp.setMargins(0, 0, 0, dp(10));
+                          card.setLayoutParams(cardLp);
+
+                          String headerLine = note.isEmpty() ? label : (note + " (" + devId + ")");
+                          TextView tvTop = new TextView(this);
+                          tvTop.setText(headerLine);
+                          tvTop.setTextColor(Color.parseColor("#F8FAFC"));
+                          tvTop.setTextSize(13);
+                          tvTop.setTypeface(Typeface.DEFAULT_BOLD);
+                          card.addView(tvTop);
+
+                          TextView tvMeta = new TextView(this);
+                          tvMeta.setText("ID: " + devId + "  |  EXP: " + expiry + "  |  " + created);
+                          tvMeta.setTextColor(Color.parseColor("#94A3B8"));
+                          tvMeta.setTextSize(11);
+                          tvMeta.setPadding(0, dp(2), 0, dp(6));
+                          card.addView(tvMeta);
+
+                          TextView tvKey = new TextView(this);
+                          tvKey.setText(key);
+                          tvKey.setTextColor(Color.parseColor("#38BDF8"));
+                          tvKey.setTextSize(11);
+                          tvKey.setTypeface(Typeface.MONOSPACE);
+                          tvKey.setPadding(0, 0, 0, dp(8));
+                          card.addView(tvKey);
+
+                          LinearLayout actions = new LinearLayout(this);
+                          actions.setOrientation(LinearLayout.HORIZONTAL);
+
+                          Button btnCopy = new Button(this);
+                          btnCopy.setText("Copy");
+                          btnCopy.setTextColor(Color.parseColor("#E2E8F0"));
+                          btnCopy.setTextSize(12);
+                          GradientDrawable cBg = new GradientDrawable();
+                          cBg.setColor(Color.parseColor("#1E293B"));
+                          cBg.setCornerRadius(dp(8));
+                          btnCopy.setBackground(cBg);
+                          LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+                          btnLp.setMargins(0, 0, dp(6), 0);
+                          btnCopy.setLayoutParams(btnLp);
+                          btnCopy.setOnClickListener(new View.OnClickListener() {
+                              @Override
+                              public void onClick(View v) {
+                                  copyToClipboard(key);
+                              }
+                          });
+                          actions.addView(btnCopy);
+
+                          Button btnDel = new Button(this);
+                          btnDel.setText("Delete");
+                          btnDel.setTextColor(Color.parseColor("#FCA5A5"));
+                          btnDel.setTextSize(12);
+                          GradientDrawable dBg = new GradientDrawable();
+                          dBg.setColor(Color.parseColor("#3B1519"));
+                          dBg.setCornerRadius(dp(8));
+                          btnDel.setBackground(dBg);
+                          LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+                          delLp.setMargins(dp(6), 0, 0, 0);
+                          btnDel.setLayoutParams(delLp);
+                          btnDel.setOnClickListener(new View.OnClickListener() {
+                              @Override
+                              public void onClick(View v) {
+                                  deleteHistoryItem(idx);
+                              }
+                          });
+                          actions.addView(btnDel);
+
+                          card.addView(actions);
+                          historyContainer.addView(card);
+                      } catch (Exception ignored) {
+                      }
+                  }
+              }
+
+              private void copyToClipboard(String text) {
+                  ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                  if (cm != null) {
+                      cm.setPrimaryClip(ClipData.newPlainText("License Key", text));
+                      Toast.makeText(this, "Copied!", Toast.LENGTH_SHORT).show();
                   }
               }
 
@@ -223,8 +503,8 @@ jobs:
                   et.setHintTextColor(Color.parseColor("#64748B"));
                   et.setTextColor(Color.parseColor("#F8FAFC"));
                   et.setTypeface(Typeface.MONOSPACE);
-                  et.setTextSize(14);
-                  et.setPadding(dp(14), dp(14), dp(14), dp(14));
+                  et.setTextSize(13);
+                  et.setPadding(dp(12), dp(12), dp(12), dp(12));
                   GradientDrawable bg = new GradientDrawable();
                   bg.setColor(Color.parseColor("#161B26"));
                   bg.setCornerRadius(dp(12));
@@ -242,8 +522,8 @@ jobs:
                   bg.setColor(Color.parseColor("#1E293B"));
                   bg.setCornerRadius(dp(8));
                   b.setBackground(bg);
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
-                  lp.setMargins(dp(4), 0, dp(4), 0);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+                  lp.setMargins(dp(3), 0, dp(3), 0);
                   b.setLayoutParams(lp);
                   b.setOnClickListener(new View.OnClickListener() {
                       @Override
@@ -265,7 +545,7 @@ jobs:
                   bg.setCornerRadius(dp(12));
                   b.setBackground(bg);
                   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
+                          LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
                   b.setLayoutParams(lp);
                   return b;
               }
