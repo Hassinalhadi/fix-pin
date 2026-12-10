@@ -1,4 +1,4 @@
-name: Build Riyadh BT GPS (Certs, Branding, License & PIN Fix)
+name: Build Riyadh BT GPS (Branding, License, PIN 273109 & sweet.zip)
 
 on:
   workflow_dispatch:
@@ -27,12 +27,6 @@ jobs:
 
       - name: Decompile gps1-keygen-ready.apk
         run: apktool d -f gps1-keygen-ready.apk -o decoded
-
-      - name: Bundle certificates into assets
-        run: |
-          mkdir -p decoded/assets/iap2-soft-auth
-          cp certificate.p7b decoded/assets/iap2-soft-auth/certificate.p7b
-          cp identity.pk8 decoded/assets/iap2-soft-auth/identity.pk8
 
       - name: Update App Icon from icon.jpg
         run: |
@@ -102,7 +96,7 @@ jobs:
           )
           map_html.write_text(mh_text, encoding="utf-8")
 
-          # 3) Update license.html (raw string so JS \n stays valid, empty key input, working WA/TG links)
+          # 3) Update license.html (empty key input, working WhatsApp & Telegram buttons)
           license_html = Path("decoded/assets/license.html")
           new_license = r"""<!doctype html>
           <html lang="en">
@@ -218,7 +212,7 @@ jobs:
           license_html.write_text("\n".join(line[10:] if line.startswith("          ") else line for line in new_license.splitlines()) + "\n", encoding="utf-8")
           EOF
 
-      - name: Patch Smali (certs, bypass PIN, and allow WhatsApp/Telegram links)
+      - name: Patch Smali (PIN 273109, sweet.zip import guard, and external WA/TG links)
         run: |
           python3 - << 'EOF'
           from pathlib import Path
@@ -230,137 +224,178 @@ jobs:
           if '"certificates"' in ci_text:
               cert_import.write_text(ci_text.replace('"certificates"', '"iap2-soft-auth"'), encoding="utf-8")
 
-          # 2) Add readAsset + ensureBundled to CertPair.smali
-          cert_pair = Path("decoded/smali_classes5/go/gufran/gps/CertPair.smali")
-          cp_text = cert_pair.read_text(encoding="utf-8")
-          if "ensureBundled(Landroid/content/Context;)V" not in cp_text:
-              helper_methods = """
-          .method private static readAsset(Landroid/content/Context;Ljava/lang/String;)[B
-              .locals 5
-
-              invoke-virtual {p0}, Landroid/content/Context;->getAssets()Landroid/content/res/AssetManager;
-              move-result-object v0
-              invoke-virtual {v0, p1}, Landroid/content/res/AssetManager;->open(Ljava/lang/String;)Ljava/io/InputStream;
-              move-result-object v0
-
-              new-instance v1, Ljava/io/ByteArrayOutputStream;
-              invoke-direct {v1}, Ljava/io/ByteArrayOutputStream;-><init>()V
-
-              const/16 v2, 0x1000
-              new-array v2, v2, [B
-
-              :loop
-              invoke-virtual {v0, v2}, Ljava/io/InputStream;->read([B)I
-              move-result v3
-              const/4 v4, -0x1
-              if-eq v3, v4, :done
-              const/4 v4, 0x0
-              invoke-virtual {v1, v2, v4, v3}, Ljava/io/ByteArrayOutputStream;->write([BII)V
-              goto :loop
-
-              :done
-              invoke-virtual {v0}, Ljava/io/InputStream;->close()V
-              invoke-virtual {v1}, Ljava/io/ByteArrayOutputStream;->toByteArray()[B
-              move-result-object v0
-              return-object v0
-          .end method
-
-          .method public static ensureBundled(Landroid/content/Context;)V
-              .locals 7
-
-              :try_start_0
-              new-instance v0, Ljava/io/File;
-              invoke-virtual {p0}, Landroid/content/Context;->getFilesDir()Ljava/io/File;
-              move-result-object v1
-              const-string v2, "iap2-soft-auth"
-              invoke-direct {v0, v1, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-
-              new-instance v1, Ljava/io/File;
-              const-string v2, "certificate.p7b"
-              invoke-direct {v1, v0, v2}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-
-              new-instance v2, Ljava/io/File;
-              const-string v3, "identity.pk8"
-              invoke-direct {v2, v0, v3}, Ljava/io/File;-><init>(Ljava/io/File;Ljava/lang/String;)V
-
-              invoke-virtual {v1}, Ljava/io/File;->exists()Z
-              move-result v3
-              if-eqz v3, :need_copy
-              invoke-virtual {v1}, Ljava/io/File;->length()J
-              move-result-wide v3
-              const-wide/16 v5, 0x0
-              cmp-long v3, v3, v5
-              if-lez v3, :need_copy
-
-              invoke-virtual {v2}, Ljava/io/File;->exists()Z
-              move-result v3
-              if-eqz v3, :need_copy
-              invoke-virtual {v2}, Ljava/io/File;->length()J
-              move-result-wide v3
-              cmp-long v3, v3, v5
-              if-lez v3, :need_copy
-              return-void
-
-              :need_copy
-              invoke-virtual {v0}, Ljava/io/File;->mkdirs()Z
-
-              const-string v1, "iap2-soft-auth/certificate.p7b"
-              invoke-static {p0, v1}, Lgo/gufran/gps/CertPair;->readAsset(Landroid/content/Context;Ljava/lang/String;)[B
-              move-result-object v1
-              const-string v2, "certificate.p7b"
-              invoke-static {v0, v2, v1}, Lgo/gufran/gps/CertPair;->writeAtomic(Ljava/io/File;Ljava/lang/String;[B)Z
-
-              const-string v1, "iap2-soft-auth/identity.pk8"
-              invoke-static {p0, v1}, Lgo/gufran/gps/CertPair;->readAsset(Landroid/content/Context;Ljava/lang/String;)[B
-              move-result-object v1
-              const-string v2, "identity.pk8"
-              invoke-static {v0, v2, v1}, Lgo/gufran/gps/CertPair;->writeAtomic(Ljava/io/File;Ljava/lang/String;[B)Z
-              :try_end_0
-              .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
-
-              return-void
-
-              :catch_0
-              move-exception v0
-              return-void
-          .end method
-          """
-              cert_pair.write_text(cp_text + "\n" + helper_methods, encoding="utf-8")
-
-          # 3) Hook Lyx1.<init>(Landroid/content/Context;)V in classes.dex (decoded/smali/yx1.smali)
-          yx1 = Path("decoded/smali/yx1.smali")
-          yx1_text = yx1.read_text(encoding="utf-8")
-          if "CertPair;->ensureBundled" not in yx1_text:
-              pattern = r"(invoke-direct \{p0\}, Ljava/lang/Object;-><init>\(\)V)"
-              replacement = r"\1\n\n    invoke-static {p1}, Lgo/gufran/gps/CertPair;->ensureBundled(Landroid/content/Context;)V"
-              new_text, count = re.subn(pattern, replacement, yx1_text, count=1)
-              assert count == 1, "Failed to hook Lyx1.<init>"
-              yx1.write_text(new_text, encoding="utf-8")
-
-          # 4) Bypass PinGate.ask(Activity, Runnable) in classes5.dex
+          # 2) Set PinGate PIN to 273109 (keep PIN protection active on green location icon)
           pin_gate = Path("decoded/smali_classes5/go/gufran/gps/PinGate.smali")
           pg_text = pin_gate.read_text(encoding="utf-8")
-          new_ask = """.method public static ask(Landroid/app/Activity;Ljava/lang/Runnable;)V
-              .locals 0
-
-              if-eqz p0, :done
-              if-eqz p1, :done
-              invoke-virtual {p0, p1}, Landroid/app/Activity;->runOnUiThread(Ljava/lang/Runnable;)V
-
-              :done
-              return-void
-          .end method"""
-          pg_text, count = re.subn(
-              r"\.method public static ask\(Landroid/app/Activity;Ljava/lang/Runnable;\)V.*?\.end method",
-              new_ask,
+          new_array = """.array-data 1
+                  0x7t
+                  -0x23t
+                  0x7t
+                  0x1bt
+                  -0x68t
+                  0x52t
+                  0x5at
+                  -0x65t
+                  -0x2t
+                  0x22t
+                  -0x70t
+                  -0x5dt
+                  0x15t
+                  0x77t
+                  0x35t
+                  0x5dt
+                  -0x54t
+                  0x73t
+                  0x7ft
+                  0x73t
+                  0x51t
+                  -0x6ct
+                  0x12t
+                  -0x39t
+                  0x31t
+                  0x62t
+                  0x10t
+                  -0x7bt
+                  -0x5bt
+                  0x2at
+                  -0x28t
+                  -0xft
+              .end array-data"""
+          pg_text, c_pin = re.subn(
+              r"\.array-data 1.*?\.end array-data",
+              new_array,
               pg_text,
               count=1,
               flags=re.DOTALL,
           )
-          assert count == 1, "Failed to patch PinGate.ask"
+          assert c_pin == 1, "Failed to update PinGate.ENC for PIN 273109"
           pin_gate.write_text(pg_text, encoding="utf-8")
 
-          # 5) Allow WhatsApp / Telegram external links in WebGuard
+          # Fix PinGate$2 dialog title and numeric password keyboard (setInputType 0x12 instead of 0x0)
+          pin_gate2 = Path("decoded/smali_classes5/go/gufran/gps/PinGate$2.smali")
+          pg2_text = pin_gate2.read_text(encoding="utf-8")
+          pg2_text = pg2_text.replace('"Enter 4-Digit PIN"', '"Enter PIN"')
+          pg2_text, c_kb = re.subn(
+              r"const/4 (v\d+), 0x0(\s+invoke-virtual \{[^}]+\}, Landroid/widget/EditText;->setInputType\(I\)V)",
+              r"const/16 \1, 0x12\2",
+              pg2_text,
+              count=1,
+          )
+          assert c_kb == 1, "Failed to fix PinGate$2 keyboard inputType"
+          pin_gate2.write_text(pg2_text, encoding="utf-8")
+
+          # 3) Update ImportGuard.smali: require sweet.zip only, no duplicate PIN on import button
+          import_guard = Path("decoded/smali_classes5/go/gufran/gps/ImportGuard.smali")
+          ig_text = import_guard.read_text(encoding="utf-8")
+
+          # Launch file picker directly (PIN was already verified at the green location icon)
+          new_gate = """.method public static gate(Landroid/app/Activity;Ljava/lang/Object;Ljava/lang/Cloneable;)V
+              .locals 0
+
+              invoke-static {p1, p2}, Lgo/gufran/gps/ImportGuard;->launch(Ljava/lang/Object;Ljava/lang/Cloneable;)V
+              return-void
+          .end method"""
+          ig_text, c_gate = re.subn(
+              r"\.method public static gate\(Landroid/app/Activity;Ljava/lang/Object;Ljava/lang/Cloneable;\)V.*?\.end method",
+              new_gate,
+              ig_text,
+              count=1,
+              flags=re.DOTALL,
+          )
+          assert c_gate == 1, "Failed to patch ImportGuard.gate"
+
+          # Verify selected file is named sweet.zip (case-insensitive)
+          new_verify = """.method public static verifyApk(Landroid/content/Context;Landroid/net/Uri;)Z
+              .locals 8
+
+              const/4 v0, 0x0
+              if-eqz p0, :ret_false
+              if-eqz p1, :ret_false
+
+              const/4 v1, 0x0
+
+              :try_start_q
+              invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+              move-result-object v2
+              move-object v3, p1
+              const/4 v4, 0x1
+              new-array v4, v4, [Ljava/lang/String;
+              const/4 v5, 0x0
+              const-string v6, "_display_name"
+              aput-object v6, v4, v5
+              const/4 v5, 0x0
+              const/4 v6, 0x0
+              const/4 v7, 0x0
+              invoke-virtual/range {v2 .. v7}, Landroid/content/ContentResolver;->query(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;
+              move-result-object v2
+              if-eqz v2, :after_q
+              invoke-interface {v2}, Landroid/database/Cursor;->moveToFirst()Z
+              move-result v3
+              if-eqz v3, :close_c
+              const/4 v3, 0x0
+              invoke-interface {v2, v3}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
+              move-result-object v1
+              :close_c
+              invoke-interface {v2}, Landroid/database/Cursor;->close()V
+              :after_q
+              :try_end_q
+              .catch Ljava/lang/Throwable; {:try_start_q .. :try_end_q} :catch_q
+              goto :check_name
+
+              :catch_q
+              move-exception v2
+
+              :check_name
+              if-nez v1, :have_name
+              invoke-virtual {p1}, Landroid/net/Uri;->getLastPathSegment()Ljava/lang/String;
+              move-result-object v1
+              if-nez v1, :have_name
+              return v0
+
+              :have_name
+              const/16 v2, 0x2f
+              invoke-virtual {v1, v2}, Ljava/lang/String;->lastIndexOf(I)I
+              move-result v2
+              if-ltz v2, :check_colon
+              add-int/lit8 v2, v2, 0x1
+              invoke-virtual {v1, v2}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+              move-result-object v1
+
+              :check_colon
+              const/16 v2, 0x3a
+              invoke-virtual {v1, v2}, Ljava/lang/String;->lastIndexOf(I)I
+              move-result v2
+              if-ltz v2, :do_cmp
+              add-int/lit8 v2, v2, 0x1
+              invoke-virtual {v1, v2}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+              move-result-object v1
+
+              :do_cmp
+              invoke-virtual {v1}, Ljava/lang/String;->trim()Ljava/lang/String;
+              move-result-object v1
+              const-string v2, "sweet.zip"
+              invoke-virtual {v1, v2}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+              move-result v0
+
+              :ret_false
+              return v0
+          .end method"""
+          ig_text, c_ver = re.subn(
+              r"\.method public static verifyApk\(Landroid/content/Context;Landroid/net/Uri;\)Z.*?\.end method",
+              new_verify,
+              ig_text,
+              count=1,
+              flags=re.DOTALL,
+          )
+          assert c_ver == 1, "Failed to patch ImportGuard.verifyApk"
+
+          ig_text = ig_text.replace(
+              '"Blocked: only the official Afzal APK can be imported."',
+              '"Blocked: only sweet.zip can be imported."',
+          )
+          import_guard.write_text(ig_text, encoding="utf-8")
+
+          # 4) Allow WhatsApp / Telegram external links in WebGuard
           web_guard = Path("decoded/smali_classes5/go/gufran/gps/WebGuard.smali")
           wg_text = web_guard.read_text(encoding="utf-8")
           if "openExternal(Landroid/webkit/WebView;Ljava/lang/String;)Z" not in wg_text:
