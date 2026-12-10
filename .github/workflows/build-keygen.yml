@@ -1,0 +1,308 @@
+name: Build Riyadh BT GPS Keygen APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-keygen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Generate Keygen Android Project
+        run: |
+          mkdir -p keygen/src/com/riyadhbtgps/keygen keygen/res/values keygen/build/gen keygen/build/obj keygen/build/res
+
+          cat << 'EOF' > keygen/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.riyadhbtgps.keygen"
+              android:versionCode="1"
+              android:versionName="1.0">
+              <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
+              <application
+                  android:label="Riyadh BT Keygen"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > keygen/src/com/riyadhbtgps/keygen/MainActivity.java
+          package com.riyadhbtgps.keygen;
+
+          import android.app.Activity;
+          import android.content.ClipData;
+          import android.content.ClipboardManager;
+          import android.content.Context;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Bundle;
+          import android.text.InputType;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import java.nio.charset.StandardCharsets;
+          import java.text.SimpleDateFormat;
+          import java.util.Calendar;
+          import java.util.Locale;
+          import java.util.TimeZone;
+
+          import javax.crypto.Mac;
+          import javax.crypto.spec.SecretKeySpec;
+
+          public class MainActivity extends Activity {
+              private static final String SECRET = "kabir_on_fire*";
+              private EditText deviceIdInput;
+              private EditText expiryInput;
+              private TextView outputKey;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.setBackgroundColor(Color.parseColor("#0B0F17"));
+
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  int pad = dp(24);
+                  root.setPadding(pad, dp(48), pad, pad);
+                  scroll.addView(root);
+
+                  TextView title = new TextView(this);
+                  title.setText("Riyadh BT GPS Keygen");
+                  title.setTextColor(Color.parseColor("#22C55E"));
+                  title.setTextSize(24);
+                  title.setTypeface(Typeface.DEFAULT_BOLD);
+                  title.setGravity(Gravity.CENTER);
+                  root.addView(title);
+
+                  TextView sub = new TextView(this);
+                  sub.setText("Offline License Key Generator");
+                  sub.setTextColor(Color.parseColor("#94A3B8"));
+                  sub.setTextSize(14);
+                  sub.setGravity(Gravity.CENTER);
+                  sub.setPadding(0, dp(4), 0, dp(24));
+                  root.addView(sub);
+
+                  root.addView(makeLabel("Device ID"));
+                  deviceIdInput = makeInput("Paste Device ID (e.g. A1B2C3D4E5F60718)");
+                  root.addView(deviceIdInput);
+
+                  root.addView(makeLabel("Expiry Date (YYYYMMDD)"));
+                  expiryInput = makeInput("YYYYMMDD");
+                  expiryInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+                  expiryInput.setText(addDaysYmd(365));
+                  root.addView(expiryInput);
+
+                  LinearLayout presets = new LinearLayout(this);
+                  presets.setOrientation(LinearLayout.HORIZONTAL);
+                  presets.setPadding(0, dp(10), 0, dp(16));
+                  presets.addView(makePresetBtn("30 Days", 30));
+                  presets.addView(makePresetBtn("90 Days", 90));
+                  presets.addView(makePresetBtn("1 Year", 365));
+                  root.addView(presets);
+
+                  Button genBtn = makeMainButton("GENERATE KEY", "#22C55E", "#06120C");
+                  genBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          generateKey();
+                      }
+                  });
+                  root.addView(genBtn);
+
+                  outputKey = new TextView(this);
+                  outputKey.setText("Generated key will appear here");
+                  outputKey.setTextColor(Color.parseColor("#38BDF8"));
+                  outputKey.setTextSize(14);
+                  outputKey.setTypeface(Typeface.MONOSPACE);
+                  outputKey.setGravity(Gravity.CENTER);
+                  outputKey.setPadding(dp(14), dp(18), dp(14), dp(18));
+                  GradientDrawable outBg = new GradientDrawable();
+                  outBg.setColor(Color.parseColor("#161B26"));
+                  outBg.setCornerRadius(dp(12));
+                  outBg.setStroke(dp(1), Color.parseColor("#2B3547"));
+                  outputKey.setBackground(outBg);
+                  LinearLayout.LayoutParams outLp = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  outLp.setMargins(0, dp(18), 0, dp(12));
+                  outputKey.setLayoutParams(outLp);
+                  root.addView(outputKey);
+
+                  Button copyBtn = makeMainButton("COPY KEY", "#1E293B", "#E2E8F0");
+                  copyBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          String k = outputKey.getText().toString().trim();
+                          if (!k.contains("-")) {
+                              Toast.makeText(MainActivity.this, "Generate a key first", Toast.LENGTH_SHORT).show();
+                              return;
+                          }
+                          ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                          if (cm != null) {
+                              cm.setPrimaryClip(ClipData.newPlainText("License Key", k));
+                              Toast.makeText(MainActivity.this, "Key copied!", Toast.LENGTH_SHORT).show();
+                          }
+                      }
+                  });
+                  root.addView(copyBtn);
+
+                  setContentView(scroll);
+              }
+
+              private void generateKey() {
+                  String dev = deviceIdInput.getText().toString().trim().toUpperCase(Locale.US);
+                  String ymd = expiryInput.getText().toString().trim();
+                  if (dev.isEmpty()) {
+                      Toast.makeText(this, "Enter Device ID", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  if (!ymd.matches("\\d{8}")) {
+                      Toast.makeText(this, "Expiry must be YYYYMMDD", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  try {
+                      String payload = dev + "|" + ymd;
+                      Mac mac = Mac.getInstance("HmacSHA256");
+                      mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                      byte[] digest = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+                      StringBuilder hex = new StringBuilder(32);
+                      for (int i = 0; i < 16; i++) {
+                          hex.append(String.format(Locale.US, "%02x", digest[i] & 0xFF));
+                      }
+                      outputKey.setText(ymd + "-" + hex.toString());
+                  } catch (Exception e) {
+                      Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                  }
+              }
+
+              private String addDaysYmd(int days) {
+                  Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+                  cal.add(Calendar.DAY_OF_YEAR, days);
+                  SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd", Locale.US);
+                  sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+                  return sdf.format(cal.getTime());
+              }
+
+              private TextView makeLabel(String text) {
+                  TextView tv = new TextView(this);
+                  tv.setText(text);
+                  tv.setTextColor(Color.parseColor("#CBD5E1"));
+                  tv.setTextSize(13);
+                  tv.setTypeface(Typeface.DEFAULT_BOLD);
+                  tv.setPadding(0, dp(10), 0, dp(6));
+                  return tv;
+              }
+
+              private EditText makeInput(String hint) {
+                  EditText et = new EditText(this);
+                  et.setHint(hint);
+                  et.setHintTextColor(Color.parseColor("#64748B"));
+                  et.setTextColor(Color.parseColor("#F8FAFC"));
+                  et.setTypeface(Typeface.MONOSPACE);
+                  et.setTextSize(14);
+                  et.setPadding(dp(14), dp(14), dp(14), dp(14));
+                  GradientDrawable bg = new GradientDrawable();
+                  bg.setColor(Color.parseColor("#161B26"));
+                  bg.setCornerRadius(dp(12));
+                  bg.setStroke(dp(1), Color.parseColor("#2B3547"));
+                  et.setBackground(bg);
+                  return et;
+              }
+
+              private Button makePresetBtn(String label, final int days) {
+                  Button b = new Button(this);
+                  b.setText(label);
+                  b.setTextColor(Color.parseColor("#E2E8F0"));
+                  b.setTextSize(12);
+                  GradientDrawable bg = new GradientDrawable();
+                  bg.setColor(Color.parseColor("#1E293B"));
+                  bg.setCornerRadius(dp(8));
+                  b.setBackground(bg);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                  lp.setMargins(dp(4), 0, dp(4), 0);
+                  b.setLayoutParams(lp);
+                  b.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          expiryInput.setText(addDaysYmd(days));
+                      }
+                  });
+                  return b;
+              }
+
+              private Button makeMainButton(String label, String bgHex, String fgHex) {
+                  Button b = new Button(this);
+                  b.setText(label);
+                  b.setTextColor(Color.parseColor(fgHex));
+                  b.setTextSize(15);
+                  b.setTypeface(Typeface.DEFAULT_BOLD);
+                  GradientDrawable bg = new GradientDrawable();
+                  bg.setColor(Color.parseColor(bgHex));
+                  bg.setCornerRadius(dp(12));
+                  b.setBackground(bg);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
+                  b.setLayoutParams(lp);
+                  return b;
+              }
+
+              private int dp(int v) {
+                  return Math.round(v * getResources().getDisplayMetrics().density);
+              }
+          }
+          EOF
+
+      - name: Compile and Sign Keygen APK
+        run: |
+          PLATFORM=$(ls -d /usr/local/lib/android/sdk/platforms/android-* | sort -V | tail -n 1)
+          BUILD_TOOLS=$(ls -d /usr/local/lib/android/sdk/build-tools/* | sort -V | tail -n 1)
+
+          "$BUILD_TOOLS/aapt2" link \
+            -I "$PLATFORM/android.jar" \
+            --manifest keygen/AndroidManifest.xml \
+            --java keygen/build/gen \
+            -o keygen/build/unaligned.apk
+
+          javac --release 8 -cp "$PLATFORM/android.jar" -d keygen/build/obj \
+            keygen/build/gen/com/riyadhbtgps/keygen/R.java \
+            keygen/src/com/riyadhbtgps/keygen/MainActivity.java
+
+          "$BUILD_TOOLS/d8" --min-api 24 --lib "$PLATFORM/android.jar" \
+            --output keygen/build \
+            $(find keygen/build/obj -name '*.class')
+
+          zip -j keygen/build/unaligned.apk keygen/build/classes.dex
+
+          "$BUILD_TOOLS/zipalign" -p -f 4 keygen/build/unaligned.apk RiyadhBTGPS-Keygen.apk
+          keytool -genkeypair -v -keystore keygen-debug.keystore -storepass android -alias keygen -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=RiyadhBT,O=RiyadhBT,C=SA"
+          "$BUILD_TOOLS/apksigner" sign --ks keygen-debug.keystore --ks-pass pass:android --key-pass pass:android RiyadhBTGPS-Keygen.apk
+
+      - name: Upload Keygen APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiyadhBTGPS-Keygen
+          path: RiyadhBTGPS-Keygen.apk
